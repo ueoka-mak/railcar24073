@@ -1,0 +1,12 @@
+{
+  "name": "trolley-escape-api",
+  "version": "1.0.0",
+  "description": "トロッコ大脱出！ ランキング＋オンライン接続（Azure Functions / Node.js v4モデル）",
+  "main": "src/functions/*.js",
+  "scripts": { "start": "func start" },
+  "dependencies": {
+    "@azure/data-tables": "^13.2.2",
+    "@azure/functions": "^4.5.0",
+    "@azure/web-pubsub": "^1.1.3"
+  }
+}

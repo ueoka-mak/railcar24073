@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>トロッコ大脱出！ アクセス集計</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;background:#f6f3ee;color:#2a2018;font-size:14px}
+header{background:#2a1a0c;color:#ffe9a0;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:17px;margin:0 12px 0 0}
+header input,header select,header button{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid #c98a2c}
+header input{width:16em}
+header button{background:#ffd45a;color:#3a1d00;font-weight:700;cursor:pointer}
+main{padding:14px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1300px;margin:0 auto}
+.card{background:#fff;border-radius:10px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card h2{font-size:14px;margin:0 0 10px;color:#6a4424}
+.wide{grid-column:1/-1}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}
+.kpi{flex:1;min-width:120px;background:#fff8e6;border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:24px;color:#2a1a0c}.kpi span{font-size:12px;color:#7a6450}
+.bar{display:flex;align-items:center;gap:8px;margin:3px 0}
+.bar .l{width:7.5em;text-align:right;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .b{flex:1;background:#f0e8dc;border-radius:3px;height:16px;position:relative}
+.bar .b i{position:absolute;left:0;top:0;bottom:0;background:#e0962a;border-radius:3px}
+.bar .n{width:3.5em;font-size:12px;font-variant-numeric:tabular-nums}
+.hours{display:flex;align-items:flex-end;gap:2px;height:120px}
+.hours div{flex:1;background:#e0962a;border-radius:2px 2px 0 0;position:relative;min-height:1px}
+.hlab{display:flex;gap:2px;font-size:10px;color:#7a6450}.hlab span{flex:1;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:4px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.ua{text-align:left;white-space:normal;color:#7a6450;font-size:11px;max-width:420px}
+#msg{color:#b03020;padding:0 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚃 トロッコ大脱出！ アクセス集計</h1>
+  <input id="api" placeholder="https://xxxx.azurewebsites.net/api">
+  <input id="key" type="password" placeholder="STATS_KEY">
+  <select id="days"><option value="1">今日</option><option value="7" selected>7日間</option><option value="14">14日間</option><option value="31">31日間</option></select>
+  <label style="font-size:13px"><input type="checkbox" id="inc"> 社内アクセスも含める</label>
+  <button id="go">表示</button>
+  <button id="nolog" style="margin-left:auto;background:#d9c8b4">このブラウザを記録しない</button>
+</header>
+<div id="msg"></div>
+<main id="out"></main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ゲームと同じ場所（$web）に置いたとき、このブラウザからのプレイを記録対象外にできる
+function nologLabel(){let on=false;try{on=localStorage.getItem('trolley_nolog')==='1'}catch(e){}$('nolog').textContent=on?'このブラウザ：記録しない設定中（解除する）':'このブラウザを記録しない';}
+$('nolog').onclick=()=>{try{const on=localStorage.getItem('trolley_nolog')==='1';if(on)localStorage.removeItem('trolley_nolog');else localStorage.setItem('trolley_nolog','1')}catch(e){}nologLabel()};nologLabel();
+try{$('api').value=localStorage.getItem('trolley_stats_api')||'';$('key').value=sessionStorage.getItem('trolley_stats_key')||''}catch(e){}
+const DEATH={fall:'転落',burn:'焼かれた',ghost:'悪霊に連れ去られた',bomb:'爆弾',squash:'ぺしゃんこ',bonk:'頭をぶつけた',ram:'後ろから激突',snake:'ヘビ',bat:'コウモリ',fish:'魚',rock:'岩につまずき',spin:'その他'};
+const STAGE=i=>`${Math.floor(i/3)+1}-${i%3+1}`;
+function bars(obj,sortDesc=true,label=k=>k){const ent=Object.entries(obj);if(sortDesc)ent.sort((a,b)=>b[1]-a[1]);const mx=Math.max(1,...ent.map(e=>e[1]));
+ return ent.length?ent.map(([k,v])=>`<div class="bar"><div class="l">${esc(label(k))}</div><div class="b"><i style="width:${v/mx*100}%"></i></div><div class="n">${v}</div></div>`).join(''):'<div>データなし</div>'}
+async function load(){const api=$('api').value.trim().replace(/\/$/,''),key=$('key').value.trim();
+ try{localStorage.setItem('trolley_stats_api',api);sessionStorage.setItem('trolley_stats_key',key)}catch(e){}
+ $('msg').textContent='読み込み中…';
+ try{const r=await fetch(`${api}/trolley/stats?days=${$('days').value}&internal=${$('inc').checked?1:0}&key=${encodeURIComponent(key)}`);
+  if(r.status===404)throw new Error('キーが違うか、STATS_KEY が設定されていません');if(!r.ok)throw new Error('HTTP '+r.status);
+  render(await r.json());$('msg').textContent=''}catch(e){$('msg').textContent='取得できませんでした：'+e.message}}
+function render(S){const tot=k=>S.days.reduce((a,d)=>a+(S.byDay[d]?.[k]||0),0);const hmax=Math.max(1,...S.hour);
+ const stages={},clears={};for(let i=0;i<18;i++){stages[i]=S.stages[i]||0;clears[i]=S.clears[i]||0}
+ $('out').innerHTML=`
+ <div class="card wide"><div class="kpis">
+  <div class="kpi"><b>${S.visitors}</b><span>ユニーク訪問者（端末）</span></div>
+  <div class="kpi"><b>${S.visits}</b><span>訪問（ページを開いた回数）</span></div>
+  <div class="kpi"><b>${tot('starts')}</b><span>プレイ開始</span></div>
+  <div class="kpi"><b>${tot('clears')}</b><span>ステージクリア</span></div>
+  <div class="kpi"><b>${tot('endings')}</b><span>エンディング到達</span></div>
+  <div class="kpi"><b>${S.pwa}</b><span>ホーム画面から起動</span></div>
+ </div><div class="note" style="margin-top:8px;font-size:12px;color:#7a6450">${S.excludeRules?`社内アクセス（訪問）：${S.internalVisits}件 ${S.internalExcluded?'… 集計から除外中':'… 集計に含めています'}`:'社内IP（EXCLUDE_IPS）が未設定のため、すべてのアクセスを集計しています'}</div></div>
+ <div class="card wide"><h2>日別</h2><table><tr><th>日付</th><th>訪問者</th><th>訪問</th><th>プレイ開始</th><th>クリア</th><th>エンディング</th><th>部屋作成/参加</th></tr>
+  ${S.days.slice().reverse().map(d=>{const r=S.byDay[d]||{};return`<tr><td>${d.slice(0,4)}/${d.slice(4,6)}/${d.slice(6)}</td><td>${r.visitors||0}</td><td>${r.visits||0}</td><td>${r.starts||0}</td><td>${r.clears||0}</td><td>${r.endings||0}</td><td>${r.rooms||0}</td></tr>`}).join('')}</table></div>
+ <div class="card"><h2>ブラウザ</h2>${bars(S.browser)}</div>
+ <div class="card"><h2>OS</h2>${bars(S.os)}</div>
+ <div class="card"><h2>端末</h2>${bars(S.device)}</div>
+ <div class="card"><h2>遊ばれたモード</h2>${bars(S.modes)}</div>
+ <div class="card"><h2>死因ランキング</h2>${bars(S.deaths||{},true,k=>DEATH[k]||k)}</div>
+ <div class="card wide"><h2>アクセスの時間帯（日本時間・訪問数）</h2><div class="hours">${S.hour.map((v,h)=>`<div title="${h}時：${v}" style="height:${v/hmax*100}%"></div>`).join('')}</div>
+  <div class="hlab">${S.hour.map((v,h)=>`<span>${h%3===0?h:''}</span>`).join('')}</div></div>
+ <div class="card"><h2>ストーリー：ステージ別のプレイ開始</h2>${bars(stages,false,STAGE)}</div>
+ <div class="card"><h2>ストーリー：ステージ別のクリア</h2>${bars(clears,false,STAGE)}</div>
+ <div class="card wide"><h2>最近の訪問（新しい順・最大50件）</h2><table><tr><th>日時</th><th>ブラウザ</th><th>OS</th><th>端末</th><th>画面</th><th>ホーム画面</th><th>参照元</th><th style="text-align:left">ユーザーエージェント</th></tr>
+  ${S.recent.map(v=>`<tr><td>${esc(v.t)}${v.internal?' <span style="color:#b06a00">社内</span>':''}</td><td>${esc(v.browser)}</td><td>${esc(v.os)}</td><td>${esc(v.device)}</td><td>${esc(v.scr)}</td><td>${v.pwa?'○':''}</td><td>${esc(v.ref)}</td><td class="ua">${esc(v.ua)}</td></tr>`).join('')}</table></div>`}
+$('go').onclick=load;$('inc').onchange=()=>{if($('api').value)load()};$('days').onchange=()=>{if($('api').value)load()};
+if($('api').value&&$('key').value)load();
+</script>
+</body>
+</html>
